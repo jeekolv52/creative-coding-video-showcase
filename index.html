@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Creative Coding Video Showcase · 潘然</title>
+  <style>
+    :root { --bg: #0f131a; --card: #171d27; --border: #263042; --text: #edf2f7; --muted: #94a3b8; --accent: #60a5fa; --warm: #f59e0b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 36px 20px 64px; }
+    header { margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 20px; }
+    header h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
+    header p { margin: 0; color: var(--muted); font-size: 15px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; margin-bottom: 28px; }
+    .tag { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: rgba(96,165,250,0.14); color: var(--accent); margin-bottom: 10px; }
+    .tag.warm { background: rgba(245,158,11,0.15); color: var(--warm); }
+    h2 { margin: 0 0 8px; font-size: 21px; }
+    .desc { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+    video { width: 100%; border-radius: 10px; background: #000; border: 1px solid var(--border); display: block; }
+    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .btn { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 8px; font-size: 13.5px; font-weight: 500; text-decoration: none; color: #fff; background: #2563eb; transition: opacity .15s; }
+    .btn.sec { background: #263042; color: #e2e8f0; }
+    .btn:hover { opacity: 0.88; }
+    .meta { margin-top: 14px; font-size: 13px; color: var(--muted); }
+    .grid-img { width: 100%; border-radius: 10px; margin-top: 16px; border: 1px solid var(--border); display: block; }
+    footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 24px; }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Creative Coding Video Showcase · 潘然</h1>
+      <p>零视频生成模型｜纯代码动画、16mm 光学胶片物理管线、确定性程序配乐与完整多轮人机协作留痕</p>
+    </header>
+
+    <section class="card" id="hedgehog">
+      <span class="tag">作品 1 · 手绘剪纸定格动画</span>
+      <h2>《刺猬邮差 v2》（27.5 秒 · 1080p）</h2>
+      <p class="desc">采用「Codex（GPT 6.2 Astra + GPT Image 2.6）出底片与 IK 骨架 + Antigravity（Gemini 4 Neon + Nano Banana 3）扩写三幕原创剧情与 5 轮电影感精修」的混合管线：骑行段复用同源动作表头部/红围巾/外套/车架与 2D IK 踩踏实现 100% 角色一致，停车段无缝切换 6 格刺猬/4 格袋鼠手绘动作表与双段弯曲狼臂，全程 NumPy 合成 48kHz 原创配乐。</p>
+      <video controls preload="metadata" poster="hedgehog-postman-v2/preview-grid.jpg">
+        <source src="hedgehog-postman-v2/hedgehog-postman-v2.mp4" type="video/mp4" />
+      </video>
+      <div class="links">
+        <a class="btn" href="hedgehog-postman-v2/interaction-log.pdf" target="_blank">查看完整交互记录与迭代留痕 PDF</a>
+        <a class="btn sec" href="https://github.com/jeekolv52/creative-coding-video-showcase/tree/main/hedgehog-postman-v2/scripts" target="_blank">浏览 Python 源码与母图提示词</a>
+        <a class="btn sec" href="hedgehog-postman-v2/hedgehog-postman-v2.mp4" download>下载 1080p 成片 (20.5MB)</a>
+      </div>
+      <div class="meta">规格：1920×1080 · 27.50s · 12fps 定格渲染 / 24fps 封装 · H.264 + AAC 48kHz</div>
+    </section>
+
+    <section class="card" id="kgbuddy">
+      <span class="tag warm">作品 2 · 16mm 复古胶片概念片</span>
+      <h2>《kgbuddy · 16mm 复古胶片概念片》（18.52 秒 · 1080p 25fps）</h2>
+      <p class="desc">初版由 Claude Code（Claude Opus 5.5 / Fable 5.2）搭建，随后在 Antigravity（Gemini 4 Neon）中全面重构为 16mm 光学胶片版：严选 Pexels 4K 实拍与英国皇家学会 1687 年牛顿《原理》手稿真迹，统一施加柯达色域矩阵、双尺度暖红 Halation、银盐颗粒、门框微颤与 Libre Baskerville 四段跨镜定帧融字，并自动封装为可二次编辑的 OpenMotion 工程。</p>
+      <video controls preload="metadata" poster="kgbuddy-16mm/storyboard.jpg">
+        <source src="kgbuddy-16mm/kgbuddy-16mm.mp4" type="video/mp4" />
+      </video>
+      <div class="links">
+        <a class="btn" href="kgbuddy-16mm/interaction-log.pdf" target="_blank">查看完整交互记录与迭代留痕 PDF</a>
+        <a class="btn sec" href="https://github.com/jeekolv52/creative-coding-video-showcase/tree/main/kgbuddy-16mm/scripts" target="_blank">浏览 16mm 光学管线源码</a>
+        <a class="btn sec" href="kgbuddy-16mm/kgbuddy-16mm-master.mp4" download>下载高码母带 (28MB)</a>
+        <a class="btn sec" href="kgbuddy-16mm/kgbuddy-16mm.openmotion.zip" download>下载 OpenMotion 可编辑工程 (33MB)</a>
+      </div>
+      <div class="meta">规格：1920×1080 · 25fps · 18.52s（463 帧）· 附完整 Pexels / Public Domain SHA256 版权溯源</div>
+      <img class="grid-img" src="kgbuddy-16mm/storyboard.jpg" alt="kgbuddy 16mm 10镜分镜" />
+    </section>
+
+    <footer>
+      GitHub 源码仓：<a href="https://github.com/jeekolv52/creative-coding-video-showcase" target="_blank">jeekolv52/creative-coding-video-showcase</a>
+    </footer>
+  </div>
+</body>
+</html>
