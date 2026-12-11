@@ -871,7 +871,8 @@ def stage(t):
         pop = smooth(15.05, 15.60, t)
         if pop < 0.02:
             return
-        pat_lean = smooth(16.45, 16.95, t) * (1.0 - smooth(18.75, 19.25, t))
+        # 递信阶段 (18.28..19.12s) 时大灰狼稍微站稳直身，避免狼鼻太靠前挡住递出的信封
+        pat_lean = smooth(16.45, 16.95, t) * (1.0 - smooth(18.12, 18.42, t))
         wh = round(dh * 0.98)
         ww = round(wolf_im.width * wh / wolf_im.height)
         im = wolf_im.resize((ww, wh), LANCZOS)
@@ -885,8 +886,11 @@ def stage(t):
             # 探身安抚时允许狼鼻和帽檐微探出门洞左沿（右沿和底沿依然严格贴门框裁剪！）
             hand_anchors['wolf_lean_overlay'] = (im, dx + wx, dy + wy, dx + dw - 6, dy + dh)
         else:
+            # 阶段 C（挥手再见）时，把大灰狼的远侧右手先画在狼身后面（door_canvas 底层），再盖上狼身，做出 100% 自然的右肩出臂！
+            hand_anchors['wolf_door_body'] = (im, dx + wx, dy + wy, dx + dw - 6, dy + dh)
             with_shadow(door_canvas, wx, wy, shadow(im, 0.26, 3, (3, 4)))
-        hand_anchors['wolf_shoulder'] = (dx + wx + im.width * 0.58, dy + wy + im.height * 0.67)
+        hand_anchors['wolf_shoulder'] = (dx + wx + im.width * 0.48, dy + wy + im.height * 0.65)
+        hand_anchors['wolf_right_shoulder'] = (dx + wx + im.width * 0.34, dy + wy + im.height * 0.66)
         hand_anchors['wolf_height'] = wh
         hand_anchors['wolf_door_right'] = dx + dw - 6
 
@@ -917,10 +921,108 @@ def stage(t):
         h_sc.putalpha(Image.fromarray(np.clip(ha, 0, 255).astype(np.uint8)))
         pos(frame, hx0 - h_sc.width * 0.5 + 8 * math.sin(q_h * 5.0), hy0 - 52 * q_h - h_sc.height * 0.5, h_sc)
 
-    # 袋鼠格 2/3 与大灰狼温柔探身安抚时，在门框前景层绘制（严格裁剪右沿与底门槛，绝不穿右框与门槛！）
-    for key in ('kangaroo_reach_overlay', 'wolf_lean_overlay'):
-        if key in hand_anchors:
-            o_im, ox0, oy0, o_rlim, o_blim = hand_anchors[key]
+    # 通用大灰狼两节弯肘红毛衣手臂绘制函数（支持摸头/右手递信/右手挥手再见，可画在狼身之后或前景层！）
+    def draw_wolf_two_segment_arm(shx, shy, paw_x, paw_y, wh_ref, right_lim, holding_letter=False, seg_ratio=0.205, bend_down=True, flip_paw=False, single_forearm=False):
+        u_src, f_src = wolf_arm_parts
+        if flip_paw:
+            f_src = ImageOps.flip(f_src)
+        seg_h = max(26, round(wh_ref * seg_ratio))
+        u_w = round(u_src.width * seg_h / u_src.height * (1.12 if not single_forearm else 0.96))
+        f_w = round(f_src.width * seg_h / f_src.height * (1.12 if not single_forearm else 1.00))
+
+        def place_seg(src_im, target_w, p_right, p_left, clamp_right=True):
+            seg = src_im.resize((target_w, seg_h), LANCZOS)
+            seg = grade_night(seg, night * 0.32, warm_spill=0.65)
+            ang = math.degrees(math.atan2(-(p_left[1] - p_right[1]), -(p_left[0] - p_right[0])))
+            rot = seg.rotate(-ang, resample=Image.Resampling.BICUBIC, expand=True)
+            sh_im, pad = shadow(rot, 0.22, 3, (3, 4))
+            mx, my = (p_right[0] + p_left[0]) * 0.5, (p_right[1] + p_left[1]) * 0.5
+            x0, y0 = round(mx - rot.width * 0.5) - pad, round(my - rot.height * 0.5) - pad
+            if clamp_right and x0 + sh_im.width > right_lim:
+                kw_keep = max(1, round(right_lim) - x0)
+                sh_im = sh_im.crop((0, 0, kw_keep, sh_im.height))
+            pos(frame, x0, y0, sh_im)
+
+        if single_forearm:
+            # 远侧右手从胸口后方自然平伸而出，信封清晰展示在狼爪与刺猬手心之间！
+            place_seg(f_src, f_w, (shx, shy), (paw_x, paw_y), clamp_right=False)
+            if holding_letter:
+                place_letter(frame, paw_x - 24, paw_y - 3, -6.0, seal='#b34f3b', scale=0.68)
+            return paw_x, paw_y
+
+        L1 = u_w * 0.66
+        L2 = f_w * 0.70
+        dx, dy = paw_x - shx, paw_y - shy
+        dist = max(12.0, math.hypot(dx, dy))
+        max_reach = L1 + L2 - 3.0
+        min_reach = abs(L1 - L2) + 8.0
+        if dist > max_reach:
+            scale_d = max_reach / dist
+            paw_x, paw_y = shx + dx * scale_d, shy + dy * scale_d
+            dx, dy = paw_x - shx, paw_y - shy
+            dist = max_reach
+        elif dist < min_reach:
+            scale_d = min_reach / dist
+            paw_x, paw_y = shx + dx * scale_d, shy + dy * scale_d
+            dx, dy = paw_x - shx, paw_y - shy
+            dist = min_reach
+        along = (L1 * L1 - L2 * L2 + dist * dist) / (2.0 * dist)
+        high = math.sqrt(max(0.0, L1 * L1 - along * along))
+        nx, ny = -dy / dist, dx / dist
+        e1 = (shx + along * dx / dist + high * nx, shy + along * dy / dist + high * ny)
+        e2 = (shx + along * dx / dist - high * nx, shy + along * dy / dist - high * ny)
+        elx, ely = (e1 if e1[1] >= e2[1] else e2) if bend_down else (e1 if e1[1] <= e2[1] else e2)
+
+        place_seg(u_src, u_w, (shx, shy), (elx, ely), clamp_right=True)
+        if holding_letter:
+            place_letter(frame, paw_x - 16, paw_y + 2, -6.0, seal='#b34f3b', scale=0.64)
+        place_seg(f_src, f_w, (elx, ely), (paw_x, paw_y), clamp_right=False)
+        return paw_x, paw_y
+
+    # 袋鼠格 2/3 先画在前景层；大灰狼的远侧右手（阶段 B 递信 / 阶段 C 挥手再见）严格画在狼身之前，
+    # 再把狼身叠在右手肩根之上，让右手从右肩胸后自然伸出，100% 符合人体结构！
+    if 'kangaroo_reach_overlay' in hand_anchors:
+        o_im, ox0, oy0, o_rlim, o_blim = hand_anchors['kangaroo_reach_overlay']
+        o_sh, o_pad = shadow(o_im, 0.25, 3, (3, 4))
+        px0, py0 = round(ox0) - o_pad, round(oy0) - o_pad
+        cw_keep = max(1, min(o_sh.width, round(o_rlim) - px0))
+        ch_keep = max(1, min(o_sh.height, round(o_blim) - py0))
+        pos(frame, px0, py0, o_sh.crop((0, 0, cw_keep, ch_keep)))
+
+    # 阶段 B（18.28..19.12s 右手递信）与 阶段 C（20.05..21.85s 右手挥手再见）：先画在狼身之后（右肩出臂）！
+    arm_vis_give = smooth(18.28, 18.58, t) * (1.0 - smooth(18.92, 19.12, t))
+    arm_vis_bye = smooth(20.05, 20.38, t) * (1.0 - smooth(21.45, 21.85, t))
+    if arm_vis_give > 0.02 and 'wolf_right_shoulder' in hand_anchors:
+        shx_r, shy_r = hand_anchors['wolf_right_shoulder']
+        wh_ref = hand_anchors.get('wolf_height', 175)
+        rlim = hand_anchors.get('wolf_door_right', WIDTH)
+        # 提前算刺猬掌心大致位置（与下方 hand_x/hand_y 一致）
+        _hl = hero_x - (148 + OX) * SCALE
+        _ht = BASE_Y - (275 + OY) * SCALE
+        _hx = _hl + round(PUP_W * SCALE) * 0.665
+        _hy = _ht + round(PUP_H * SCALE) * 0.430
+        rest_rx, rest_ry = shx_r - 22, shy_r + 8
+        px = mix(rest_rx, _hx + 18, arm_vis_give)
+        py = mix(rest_ry, _hy - 2, arm_vis_give)
+        holding = (t < 18.94)
+        draw_wolf_two_segment_arm(shx_r + 6, shy_r + 2, px, py, wh_ref, rlim, holding_letter=holding, seg_ratio=0.195, flip_paw=True, single_forearm=True)
+
+    if arm_vis_bye > 0.02 and 'wolf_right_shoulder' in hand_anchors:
+        shx_r, shy_r = hand_anchors['wolf_right_shoulder']
+        wh_ref = hand_anchors.get('wolf_height', 175)
+        rlim = hand_anchors.get('wolf_door_right', WIDTH)
+        # 大灰狼站在门洞里，远侧右手从右肩侧前方优雅高举挥手再见（清晰在狼鼻左侧挥动，绝不挡脸、绝不叠在骑走的刺猬背上！）
+        sway = math.sin((t - 20.15) * 7.0)
+        bye_x = shx_r - 82 + 12 * sway
+        bye_y = shy_r - 68 + 5 * abs(sway)
+        px = mix(shx_r - 28, bye_x, arm_vis_bye)
+        py = mix(shy_r + 4, bye_y, arm_vis_bye)
+        draw_wolf_two_segment_arm(shx_r + 2, shy_r + 2, px, py, wh_ref, rlim, holding_letter=False, seg_ratio=0.195, bend_down=True, flip_paw=True)
+
+    # 再把大灰狼身体盖在右肩根之上，让右手自然从狼身胸后伸出！
+    for wkey in ('wolf_lean_overlay', 'wolf_door_body'):
+        if wkey in hand_anchors:
+            o_im, ox0, oy0, o_rlim, o_blim = hand_anchors[wkey]
             o_sh, o_pad = shadow(o_im, 0.25, 3, (3, 4))
             px0, py0 = round(ox0) - o_pad, round(oy0) - o_pad
             cw_keep = max(1, min(o_sh.width, round(o_rlim) - px0))
@@ -1026,96 +1128,21 @@ def stage(t):
     head_top_x = hero_left + pw_sc * 0.525
     head_top_y = hero_top + ph_sc * (0.255 + 0.015 * pat_squish)
 
-    # 8) 大灰狼两节自然弯肘红毛衣手臂（上臂 + 带罗纹袖口温柔狼爪）：
-    # 绝不拉伸变形、绝不僵硬斜插！摸头时手肘自然微弯、狼掌水平轻柔覆在刺猬帽顶轻拍两下；
-    # 递信时温柔收回胸前再平伸弯曲递出第三封信！
-    def draw_wolf_two_segment_arm(shx, shy, paw_x, paw_y, wh_ref, right_lim, holding_letter=False):
-        u_src, f_src = wolf_arm_parts
-        # 温柔抚摸时手肘微自然下弯；让两节臂长略舒展 (seg_h=0.255*wh) 稳稳轻覆到刺猬帽顶！
-        seg_h = max(32, round(wh_ref * 0.255))
-        u_w = round(u_src.width * seg_h / u_src.height * 1.15)
-        f_w = round(f_src.width * seg_h / f_src.height * 1.12)
-        # 有效关节段长（扣除两段在手肘重叠的圆头）
-        L1 = u_w * 0.72
-        L2 = f_w * 0.76
-        dx, dy = paw_x - shx, paw_y - shy
-        dist = max(12.0, math.hypot(dx, dy))
-        max_reach = L1 + L2 - 4.0
-        min_reach = abs(L1 - L2) + 8.0
-        if dist > max_reach:
-            scale_d = max_reach / dist
-            paw_x, paw_y = shx + dx * scale_d, shy + dy * scale_d
-            dx, dy = paw_x - shx, paw_y - shy
-            dist = max_reach
-        elif dist < min_reach:
-            scale_d = min_reach / dist
-            paw_x, paw_y = shx + dx * scale_d, shy + dy * scale_d
-            dx, dy = paw_x - shx, paw_y - shy
-            dist = min_reach
-        # 2D 逆向运动学：让手肘自然向下/略向后弯曲，符合人类与绘本角色温柔抚摸/递物的优雅弧线！
-        along = (L1 * L1 - L2 * L2 + dist * dist) / (2.0 * dist)
-        high = math.sqrt(max(0.0, L1 * L1 - along * along))
-        # 选择 y 更大（自然下垂）的肘部解
-        nx, ny = -dy / dist, dx / dist
-        e1 = (shx + along * dx / dist + high * nx, shy + along * dy / dist + high * ny)
-        e2 = (shx + along * dx / dist - high * nx, shy + along * dy / dist - high * ny)
-        elx, ely = e1 if e1[1] >= e2[1] else e2
-
-        def place_seg(src_im, target_w, p_right, p_left, clamp_right=True):
-            seg = src_im.resize((target_w, seg_h), LANCZOS)
-            seg = grade_night(seg, night * 0.32, warm_spill=0.65)
-            # 原图朝左（从右指向左），角度 = atan2(-(ly-ry), -(lx-rx))
-            ang = math.degrees(math.atan2(-(p_left[1] - p_right[1]), -(p_left[0] - p_right[0])))
-            rot = seg.rotate(-ang, resample=Image.Resampling.BICUBIC, expand=True)
-            sh_im, pad = shadow(rot, 0.24, 3, (3, 4))
-            mx, my = (p_right[0] + p_left[0]) * 0.5, (p_right[1] + p_left[1]) * 0.5
-            x0, y0 = round(mx - rot.width * 0.5) - pad, round(my - rot.height * 0.5) - pad
-            if clamp_right and x0 + sh_im.width > right_lim:
-                kw_keep = max(1, round(right_lim) - x0)
-                sh_im = sh_im.crop((0, 0, kw_keep, sh_im.height))
-            pos(frame, x0, y0, sh_im)
-
-        # 先画上臂袖管（肩 -> 肘），再画前臂与温柔狼爪（肘 -> 掌）
-        place_seg(u_src, u_w, (shx, shy), (elx, ely), clamp_right=True)
-        # 若递信，先把信封温柔托在狼爪掌心下沿，再盖上狼爪手指更有抓握感！
-        if holding_letter:
-            place_letter(frame, paw_x - 16, paw_y + 6, -8.0, seal='#b34f3b', scale=0.64)
-        place_seg(f_src, f_w, (elx, ely), (paw_x, paw_y), clamp_right=False)
-        return paw_x, paw_y
-
-    # 刺猬在紫屋门前：阶段 A 摸头(16.48..18.28s)，阶段 B 递信(18.28..19.12s)，阶段 C 温柔挥手目送告别(20.05..21.65s)！
+    # 8) 刺猬在紫屋门前：阶段 A 温柔摸头(16.48..18.28s)画在刺猬前景层，让狼掌温柔轻覆帽顶；
+    # 阶段 B 右手递信与阶段 C 右手挥手再见已严格画在狼身右肩后方层，此处仅补 18.94..19.02s 交接瞬间信封。
     arm_vis_pat = smooth(16.48, 16.82, t) * (1.0 - smooth(18.02, 18.28, t))
-    arm_vis_give = smooth(18.28, 18.58, t) * (1.0 - smooth(18.92, 19.12, t))
-    arm_vis_bye = smooth(20.05, 20.38, t) * (1.0 - smooth(21.25, 21.65, t))
-    if (arm_vis_pat > 0.02 or arm_vis_give > 0.02 or arm_vis_bye > 0.02) and 'wolf_shoulder' in hand_anchors:
-        shx, shy = hand_anchors['wolf_shoulder']
+    if arm_vis_pat > 0.02 and 'wolf_shoulder' in hand_anchors:
         wh_ref = hand_anchors.get('wolf_height', 175)
         rlim = hand_anchors.get('wolf_door_right', WIDTH)
-        rest_x, rest_y = shx - 35, shy + 32
-
-        if t < 18.28:
-            # 阶段 A：温柔抬手轻抚摸摸刺猬蓝绿帽顶两下（狼爪轻覆帽顶上方，绝不蹭鼻尖！）
-            pat_y = head_top_y - 14 - 16 * (1.0 - pat_squish) * arm_vis_pat
-            pat_x = head_top_x + 4 - 5 * math.sin(max(0.0, t - 16.9) * 4.5)
-            px = mix(rest_x, pat_x, arm_vis_pat)
-            py = mix(rest_y, pat_y, arm_vis_pat)
-            draw_wolf_two_segment_arm(shx, shy, px, py, wh_ref, rlim, holding_letter=False)
-        elif t < 19.30:
-            # 阶段 B：温柔屈肘平伸递出第 3 封信（前臂平缓前伸，信封清晰展示在两人之间！）
-            px = mix(rest_x, hand_x + 30, arm_vis_give)
-            py = mix(rest_y, hand_y + 14, arm_vis_give)
-            holding = (t < 18.94)
-            draw_wolf_two_segment_arm(shx, shy, px, py, wh_ref, rlim, holding_letter=holding)
-            if 18.94 <= t < 19.02:
-                place_letter(frame, hand_x + 4, hand_y - 2, -4.0, seal='#b34f3b', scale=0.65)
-        else:
-            # 阶段 C：慈祥大灰狼站在紫屋暖光门洞里温柔挥手目送刺猬骑远！
-            sway = math.sin((t - 20.10) * 6.2)
-            bye_x = shx - 68 + 14 * sway
-            bye_y = shy - 26 + 8 * math.cos((t - 20.10) * 6.2)
-            px = mix(rest_x, bye_x, arm_vis_bye)
-            py = mix(rest_y, bye_y, arm_vis_bye)
-            draw_wolf_two_segment_arm(shx, shy, px, py, wh_ref, rlim, holding_letter=False)
+        shx, shy = hand_anchors['wolf_shoulder']
+        rest_x, rest_y = shx - 32, shy + 24
+        pat_y = head_top_y - 14 - 12 * (1.0 - pat_squish) * arm_vis_pat
+        pat_x = head_top_x + 12 - 4 * math.sin(max(0.0, t - 16.9) * 4.5)
+        px = mix(rest_x, pat_x, arm_vis_pat)
+        py = mix(rest_y, pat_y, arm_vis_pat)
+        draw_wolf_two_segment_arm(shx, shy, px, py, wh_ref, rlim, holding_letter=False, seg_ratio=0.255, bend_down=True, flip_paw=False)
+    if 18.94 <= t < 19.02:
+        place_letter(frame, hand_x + 4, hand_y - 2, -4.0, seal='#b34f3b', scale=0.65)
 
     # 9) 第 1 封信（4.02s 离开小兔子嘴 -> 4.48s 稳稳落入刺猬 pose_0_reach 掌心；4.50s 切 pose_1_stow 自带手中信封塞包！）
     if 4.02 <= t < 4.50 and 'rabbit_mouth' in hand_anchors:
